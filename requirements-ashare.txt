@@ -1,0 +1,2 @@
+﻿# Optional: online A-share data. The Binance tools work without it.
+akshare>=1.14

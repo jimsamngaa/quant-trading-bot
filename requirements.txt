@@ -1,0 +1,4 @@
+﻿# Core packages (needed by all Binance / crypto tools)
+ccxt>=4.4
+pandas>=2.0
+numpy>=1.24

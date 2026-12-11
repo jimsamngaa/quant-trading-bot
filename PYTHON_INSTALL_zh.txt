@@ -1,0 +1,23 @@
+﻿如何安装 Python（只需一次，免费）
+==================================================
+
+这些程序是用 Python 写的，所以电脑里需要先装好 Python。
+
+1. 用浏览器打开：https://www.python.org/downloads/windows/
+
+2. 下载 "Windows installer (64-bit)"（建议 3.12 版本）。
+
+3. 双击下载好的安装包。在第一个界面：
+
+      ★ 务必勾选底部的 "Add python.exe to PATH"
+
+   然后点 "Install Now"，等它装完，点 Close。
+
+4. 回到工具箱文件夹，重新双击 INSTALL.bat。
+
+
+小提示：
+ · 需要 Windows 10 或更高版本。
+ · 官网下载太慢的话，可以在浏览器里搜索「Python 3.12 下载 国内镜像」。
+ · 装好了还是提示找不到 Python：先把所有黑色窗口关掉再重新双击 INSTALL.bat；
+   还不行就重启一次电脑。
