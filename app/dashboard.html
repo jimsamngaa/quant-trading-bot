@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>量化交易面板</title>
+<style>
+:root{--bg:#f3f5f9;--card:#fff;--text:#1f2937;--muted:#6b7280;--line:#e5e7eb;--accent:#2563eb;--accent2:#f59e0b;--up:#16a34a;--down:#dc2626;--warn:#d97706;--chip:#eef2f7;--shadow:0 1px 3px rgba(15,23,42,.08)}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1424;--card:#141e35;--text:#e6e9f0;--muted:#97a1b6;--line:#26324d;--accent:#6ea8fe;--accent2:#fbbf24;--up:#34d399;--down:#f87171;--warn:#fbbf24;--chip:#1c2845;--shadow:none}}
+body.cn{--up:#dc2626;--down:#16a34a}
+@media (prefers-color-scheme:dark){body.cn{--up:#f87171;--down:#34d399}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 "Microsoft YaHei","PingFang SC","Noto Sans CJK SC","Segoe UI",sans-serif}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 20px;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.brand{font-size:17px;font-weight:700}.brand small{color:var(--muted);font-weight:400;margin-left:6px}
+.hdr-right{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.inl{display:inline-flex;flex-direction:row;align-items:center;gap:5px;color:var(--muted);font-size:13px;cursor:pointer}
+nav.tabs{display:flex;gap:4px;padding:10px 20px 0;border-bottom:1px solid var(--line);background:var(--card);overflow-x:auto}
+nav.tabs button{border:0;background:none;color:var(--muted);padding:9px 16px;font-size:14px;cursor:pointer;border-bottom:3px solid transparent;white-space:nowrap}
+nav.tabs button.on{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
+main{max-width:1180px;margin:0 auto;padding:18px 20px 60px}
+.tab{display:none}.tab.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:14px;box-shadow:var(--shadow)}
+.card h3{margin:0 0 10px;font-size:15px}.card h3 small{color:var(--muted);font-weight:400;margin-left:8px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px 14px;margin-bottom:12px}
+label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+input,select,textarea{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;min-width:0}
+input:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.btn{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:8px 16px;font-size:14px;cursor:pointer}
+.btn:disabled{opacity:.55;cursor:wait}
+.btn.ghost{background:transparent;color:var(--accent);border:1px solid var(--accent)}
+.btn.small{padding:4px 10px;font-size:12px}
+.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.muted{color:var(--muted)}.hint{color:var(--muted);font-size:12px;margin:10px 0 0}
+.hidden{display:none!important}
+.err{color:var(--down);margin:6px 0;white-space:pre-wrap}
+.up{color:var(--up)}.down{color:var(--down)}
+.badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;background:var(--chip);color:var(--muted);white-space:nowrap}
+.badge.ok{background:rgba(22,163,74,.13);color:#16a34a}.badge.warn{background:rgba(217,119,6,.14);color:var(--warn)}.badge.bad{background:rgba(220,38,38,.13);color:#dc2626}
+@media (prefers-color-scheme:dark){.badge.ok{color:#34d399}.badge.bad{color:#f87171}}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(122px,1fr));gap:10px;margin-bottom:14px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;box-shadow:var(--shadow)}
+.stat .k{color:var(--muted);font-size:12px}.stat .v{font-size:20px;font-weight:700;margin-top:2px}.stat .s{color:var(--muted);font-size:12px}
+.botlist{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:14px;margin-bottom:14px}
+.botcard{cursor:pointer;margin:0;border-width:2px}.botcard.sel{border-color:var(--accent)}
+.botcard .top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:8px}
+.botcard .ttl{font-weight:700}.botcard .flags{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.kv{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.kv div span{display:block;color:var(--muted);font-size:12px}.kv div b{font-size:15px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--muted);font-weight:500;position:sticky;top:0;background:var(--card)}
+th:first-child,td:first-child,.l{text-align:left}
+.scroll{max-height:340px;overflow:auto}
+.scroll-x{overflow-x:auto}
+.chart{position:relative;width:100%}
+.chart svg{display:block;width:100%;height:auto}
+.chart .grid{stroke:var(--line);stroke-width:1}.chart .axis{fill:var(--muted);font-size:11px}
+.chart .cross{stroke:var(--muted);stroke-width:1;stroke-dasharray:3 3}
+.tip{position:absolute;top:6px;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.18);display:none;white-space:nowrap;z-index:3}
+.legend{display:flex;gap:16px;font-size:12px;color:var(--muted);margin:0 0 4px 4px}.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+.empty,.empty-state{color:var(--muted);text-align:center;padding:22px 10px}
+.empty-state h3{color:var(--text)}
+.subtabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.subtabs button{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:999px;padding:5px 14px;cursor:pointer}
+.subtabs button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.notice{background:var(--chip);color:var(--text)}
+pre.log{margin:0;max-height:560px;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;font:12px/1.55 Consolas,"Cascadia Mono",monospace;white-space:pre-wrap;word-break:break-all}
+pre.out{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;font:12px/1.55 Consolas,monospace;white-space:pre-wrap;max-height:300px;overflow:auto;margin:10px 0 0}
+.ll-warn{color:var(--warn)}.ll-err{color:var(--down)}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:sp .8s linear infinite;vertical-align:-2px;margin-right:6px}
+@keyframes sp{to{transform:rotate(360deg)}}
+footer{color:var(--muted);text-align:center;font-size:12px;padding:20px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">量化交易面板<small>__VERSION__</small></div>
+  <div class="hdr-right">
+    <label class="inl"><input type="checkbox" id="cnColor"> 红涨绿跌</label>
+    <span id="pausedBadge" class="badge"></span>
+    <button class="btn ghost small" id="btnPause">暂停开新仓</button>
+  </div>
+</header>
+<nav class="tabs">
+  <button data-tab="overview" class="on">监控总览</button>
+  <button data-tab="backtest">回测</button>
+  <button data-tab="ashare">A 股（东方财富）</button>
+  <button data-tab="logs">日志</button>
+</nav>
+<main>
+  <!-- ============ 监控总览 ============ -->
+  <section id="tab-overview" class="tab on">
+    <div id="ovErr" class="err"></div>
+    <div id="botList" class="botlist"></div>
+    <div id="botDetail"></div>
+    <div id="ashareMini"></div>
+  </section>
+
+  <!-- ============ 回测 ============ -->
+  <section id="tab-backtest" class="tab">
+    <div class="card">
+      <div class="form-grid">
+        <label>市场<select id="bt_market"><option value="spot">币安 现货（只做多）</option><option value="futures">币安 U 本位合约（多空）</option><option value="ashare">A 股（东方财富）</option></select></label>
+        <label>数据来源<select id="bt_source"><option value="sample">示例数据（不联网）</option><option value="online">联网获取真实行情</option></select></label>
+        <label id="bt_symbol_l">交易对<input id="bt_symbol" value="BTC/USDT"></label>
+        <label id="bt_codes_l" class="hidden">股票代码（逗号分隔，最多 6 个）<input id="bt_codes" value="600519,000001,300750"></label>
+        <label id="bt_tf_l">K 线周期<select id="bt_tf"><option>15m</option><option selected>1h</option><option>4h</option><option>1d</option></select></label>
+        <label id="bt_days_l">回测天数<input id="bt_days" type="number" value="365" min="7" max="3000"></label>
+        <label id="bt_years_l" class="hidden">回测年数<input id="bt_years" type="number" value="3" step="0.5" min="0.5" max="10"></label>
+        <label>快线 EMA<input id="bt_fast" type="number" value="20" min="2"></label>
+        <label>慢线 EMA<input id="bt_slow" type="number" value="60" min="3"></label>
+        <label>ATR 止损倍数<input id="bt_atr" type="number" value="3" step="0.1" min="0.5"></label>
+        <label>单笔风险（%）<input id="bt_risk" type="number" value="1" step="0.1" min="0.1" max="5"></label>
+        <label id="bt_lev_l">杠杆（仅合约）<input id="bt_lev" type="number" value="2" min="1" max="10"></label>
+        <label id="bt_maxpos_l" class="hidden">单只仓位上限（%）<input id="bt_maxpos" type="number" value="30" min="5" max="100"></label>
+        <label>初始资金<input id="bt_cash" type="number" value="10000" min="100"></label>
+      </div>
+      <div class="row"><button class="btn" id="bt_run">开始回测</button><span id="bt_msg" class="muted"></span></div>
+      <p class="hint" id="bt_hint"></p>
+    </div>
+    <div id="bt_result"></div>
+  </section>
+
+  <!-- ============ A 股 ============ -->
+  <section id="tab-ashare" class="tab">
+    <div class="card notice">这里只出信号，<b>不连接券商、不自动下单</b>：按清单在东方财富 App 里下单（或设置条件单），下完单回到这里「记录成交」。</div>
+    <div class="grid2">
+      <div class="card"><h3>持仓与资金</h3><div id="as_portfolio"></div></div>
+      <div class="card">
+        <h3>生成明日订单清单</h3>
+        <div class="form-grid" style="grid-template-columns:1fr 1fr">
+          <label style="grid-column:1/3">自选股代码（逗号分隔；已记录的持仓会自动加入）<input id="as_codes" value="600519,000001,300750"></label>
+          <label>数据来源<select id="as_source"><option value="online">联网获取（收盘后 15:05 以后用）</option><option value="sample">示例数据（仅测试）</option></select></label>
+          <label id="as_cash_l">你的 A 股可用资金（元，仅首次需要）<input id="as_cash" type="number" value="100000"></label>
+        </div>
+        <div class="row"><button class="btn" id="as_run">生成清单</button><span id="as_msg" class="muted"></span></div>
+        <pre class="out hidden" id="as_out"></pre>
+      </div>
+    </div>
+    <div class="card"><h3>明日订单清单<small id="as_orders_file"></small></h3><div id="as_orders" class="scroll-x"></div></div>
+    <div class="card">
+      <h3>记录成交（你在 App 里下完单之后）</h3>
+      <div class="form-grid">
+        <label>股票代码<input id="fl_code" placeholder="例如 600519"></label>
+        <label>方向<select id="fl_side"><option value="buy">买入</option><option value="sell">卖出</option></select></label>
+        <label>成交股数<input id="fl_shares" type="number" min="1"></label>
+        <label>成交价（元）<input id="fl_price" type="number" step="0.01" min="0.01"></label>
+        <label>初始止损价（选填）<input id="fl_stop" type="number" step="0.01" min="0"></label>
+        <label id="fl_cash_l">成交之前账户可用资金（元，仅首次需要）<input id="fl_cash" type="number" value="100000"></label>
+      </div>
+      <div class="row"><button class="btn" id="fl_run">记录</button><span id="fl_msg" class="muted"></span></div>
+    </div>
+  </section>
+
+  <!-- ============ 日志 ============ -->
+  <section id="tab-logs" class="tab">
+    <div class="card">
+      <div class="row" style="margin-bottom:10px">
+        <label style="flex-direction:row;align-items:center;gap:8px">日志文件<select id="logFile"></select></label>
+        <label class="inl"><input type="checkbox" id="logAuto" checked> 自动刷新</label>
+        <button class="btn ghost small" id="logReload">立即刷新</button>
+        <span class="muted" id="logInfo"></span>
+      </div>
+      <pre class="log" id="logBox">还没有日志。启动自动交易程序后，这里会显示运行记录。</pre>
+    </div>
+  </section>
+</main>
+<footer>本面板只在本机运行（127.0.0.1），不会把数据发到网上。回测结果不代表未来收益，不构成投资建议。</footer>
+
+<script>
+const TOKEN = "__TOKEN__";
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const ok = v => v != null && isFinite(v);
+const nf = (v, d = 2) => ok(v) ? Number(v).toLocaleString("zh-CN", {minimumFractionDigits: d, maximumFractionDigits: d}) : "-";
+const pct = (v, d = 2) => ok(v) ? (v * 100).toFixed(d) + "%" : "-";
+const spct = (v, d = 2) => ok(v) ? (v >= 0 ? "+" : "") + (v * 100).toFixed(d) + "%" : "-";
+const px = v => !ok(v) ? "-" : Math.abs(v) >= 1 ? nf(v, 2) : nf(v, 6);
+const cls = v => v > 0 ? "up" : v < 0 ? "down" : "";
+const p2 = n => String(n).padStart(2, "0");
+const css = n => getComputedStyle(document.body).getPropertyValue(n).trim();
+
+async function api(path, body) {
+  const opt = {headers: {"X-Token": TOKEN}};
+  if (body !== undefined) { opt.method = "POST"; opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
+  const r = await fetch(path, opt);
+  let j = null;
+  try { j = await r.json(); } catch (e) { /* ignore */ }
+  if (!r.ok || (j && j.error)) throw new Error((j && j.error) || ("请求失败（" + r.status + "）"));
+  return j;
+}
+
+function fmtT(ms, daily) {
+  const d = new Date(ms);
+  if (daily) return d.getUTCFullYear() + "-" + p2(d.getUTCMonth() + 1) + "-" + p2(d.getUTCDate());
+  return d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate()) + " " + p2(d.getHours()) + ":" + p2(d.getMinutes());
+}
+function fmtAx(ms, span, daily) {
+  const d = new Date(ms);
+  const Y = daily ? d.getUTCFullYear() : d.getFullYear(), M = (daily ? d.getUTCMonth() : d.getMonth()) + 1, D = daily ? d.getUTCDate() : d.getDate();
+  if (span > 400 * 864e5) return Y + "-" + p2(M);
+  if (span > 5 * 864e5) return p2(M) + "-" + p2(D);
+  return p2(M) + "-" + p2(D) + " " + p2(daily ? d.getUTCHours() : d.getHours()) + ":00";
+}
+
+/* ================= 图表（纯 SVG，无外部依赖） ================= */
+const CH = new Map();
+function niceStep(range, n) {
+  const raw = range / Math.max(1, n), mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag;
+  return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag;
+}
+function yTicks(lo, hi, n = 5) {
+  if (!(hi > lo)) hi = lo + 1;
+  const step = niceStep(hi - lo, n), t = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) t.push(+v.toPrecision(12));
+  return t;
+}
+function nearest(pts, t) {
+  let lo = 0, hi = pts.length - 1;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (pts[mid][0] < t) lo = mid; else hi = mid; }
+  return Math.abs(pts[lo][0] - t) <= Math.abs(pts[hi][0] - t) ? pts[lo] : pts[hi];
+}
+function drawChart(el, o) { CH.set(el, o); lineChart(el, o); }
+function redrawCharts() { CH.forEach((o, el) => { if (!el.isConnected) CH.delete(el); else if (el.offsetParent) lineChart(el, o); }); }
+function lineChart(el, o) {
+  const S = (o.series || []).filter(s => s.pts && s.pts.length);
+  if (!S.length) { el.innerHTML = '<div class="empty">' + esc(o.empty || "没有数据") + "</div>"; return; }
+  const W = Math.max(320, el.clientWidth || 800), H = o.height || 260, m = {l: 66, r: 14, t: 10, b: 26};
+  let t0 = Infinity, t1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const s of S) for (const p of s.pts) { if (p[0] < t0) t0 = p[0]; if (p[0] > t1) t1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
+  for (const k of (o.markers || [])) { if (k.v < y0) y0 = k.v; if (k.v > y1) y1 = k.v; }
+  if (o.zero != null) { y0 = Math.min(y0, o.zero); y1 = Math.max(y1, o.zero); }
+  if (t1 === t0) t1 = t0 + 1;
+  const pad = (y1 - y0) * 0.06 || Math.abs(y1) * 0.05 || 1;
+  if (o.padBottom !== false) y0 -= pad;
+  if (o.padTop !== false) y1 += pad;
+  const X = t => m.l + (t - t0) / (t1 - t0) * (W - m.l - m.r);
+  const Y = v => m.t + (1 - (v - y0) / (y1 - y0)) * (H - m.t - m.b);
+  const yf = o.yFmt || (v => nf(v, 0));
+  let g = "";
+  for (const v of yTicks(y0, y1)) {
+    const y = Y(v);
+    g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" class="grid"/><text x="${m.l - 7}" y="${(y + 4).toFixed(1)}" text-anchor="end" class="axis">${esc(yf(v))}</text>`;
+  }
+  const span = t1 - t0, nx = Math.max(2, Math.min(7, Math.floor((W - m.l - m.r) / 120)));
+  for (let i = 0; i <= nx; i++) {
+    const t = t0 + span * i / nx;
+    g += `<text x="${X(t).toFixed(1)}" y="${H - 7}" text-anchor="${i === 0 ? "start" : i === nx ? "end" : "middle"}" class="axis">${esc(fmtAx(t, span, o.daily))}</text>`;
+  }
+  if (o.zero != null) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(o.zero).toFixed(1)}" y2="${Y(o.zero).toFixed(1)}" stroke="${css("--muted")}" stroke-width="1" opacity=".6"/>`;
+  for (const s of S) {
+    const d = s.pts.map((p, i) => (i ? "L" : "M") + X(p[0]).toFixed(1) + " " + Y(p[1]).toFixed(1)).join("");
+    if (s.area) {
+      const base = Y(o.zero != null ? o.zero : y0).toFixed(1);
+      g += `<path d="${d}L${X(s.pts[s.pts.length - 1][0]).toFixed(1)} ${base}L${X(s.pts[0][0]).toFixed(1)} ${base}Z" fill="${s.color}" opacity=".18"/>`;
+    }
+    g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.w || 1.6}"${s.dash ? ' stroke-dasharray="5 4"' : ""} stroke-linejoin="round"/>`;
+  }
+  for (const k of (o.markers || [])) {
+    const x = X(k.t), y = Y(k.v), up = k.kind === "buy", c = up ? css("--up") : css("--down");
+    const d = up ? `M${x.toFixed(1)} ${(y - 2).toFixed(1)}l-5 9h10z` : `M${x.toFixed(1)} ${(y + 2).toFixed(1)}l-5 -9h10z`;
+    g += `<path d="${d}" fill="${c}" stroke="#fff" stroke-width=".6"><title>${esc(k.tip || "")}</title></path>`;
+  }
+  g += `<line class="cross" x1="0" x2="0" y1="${m.t}" y2="${H - m.b}" style="display:none"/><rect class="hit" x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${H - m.t - m.b}" fill="transparent"/>`;
+  el.classList.add("chart");
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">${g}</svg><div class="tip"></div>`;
+  const svg = $("svg", el), cross = $(".cross", el), tip = $(".tip", el), hit = $(".hit", el);
+  hit.addEventListener("mousemove", ev => {
+    const r = svg.getBoundingClientRect(), sx = W / r.width, x = (ev.clientX - r.left) * sx;
+    const t = t0 + (x - m.l) / (W - m.l - m.r) * (t1 - t0);
+    const base = nearest(S[0].pts, t);
+    let html = `<b>${esc(fmtT(base[0], o.daily))}</b>`;
+    for (const s of S) { const p = nearest(s.pts, base[0]); html += `<div><i style="display:inline-block;width:10px;height:3px;background:${s.color};margin-right:6px;vertical-align:middle"></i>${esc(s.name)}：${esc((s.fmt || yf)(p[1]))}</div>`; }
+    tip.innerHTML = html; tip.style.display = "block";
+    const left = (ev.clientX - r.left) + 14;
+    tip.style.left = Math.min(left, r.width - tip.offsetWidth - 6) + "px";
+    cross.setAttribute("x1", X(base[0])); cross.setAttribute("x2", X(base[0])); cross.style.display = "";
+  });
+  hit.addEventListener("mouseleave", () => { tip.style.display = "none"; cross.style.display = "none"; });
+}
+let rzT = null;
+window.addEventListener("resize", () => { clearTimeout(rzT); rzT = setTimeout(redrawCharts, 180); });
+
+/* ================= 页面框架 ================= */
+const MODE = {live: ["实盘", "bad"], testnet: ["测试网", "warn"], paper: ["模拟盘", "ok"]};
+const curTab = () => ($(".tabs button.on") || {dataset: {}}).dataset.tab;
+function showTab(name) {
+  $$(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === name));
+  $$(".tab").forEach(s => s.classList.toggle("on", s.id === "tab-" + name));
+  history.replaceState(null, "", "#" + name);
+  if (name === "overview") loadOverview(); else if (name === "ashare") loadAshare(); else if (name === "logs") loadLogs();
+  setTimeout(redrawCharts, 30);
+}
+$$(".tabs button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+const cn = $("#cnColor");
+cn.checked = localStorage.getItem("cnColor") === "1";
+document.body.classList.toggle("cn", cn.checked);
+cn.onchange = () => { localStorage.setItem("cnColor", cn.checked ? "1" : "0"); document.body.classList.toggle("cn", cn.checked); redrawCharts(); loadOverview(); };
+
+let paused = false;
+function setPaused(p) {
+  paused = p;
+  const b = $("#pausedBadge");
+  b.textContent = p ? "已暂停开新仓" : "正常";
+  b.className = "badge " + (p ? "warn" : "ok");
+  $("#btnPause").textContent = p ? "恢复开新仓" : "暂停开新仓";
+}
+$("#btnPause").onclick = async () => {
+  try { const j = await api("/api/pause", {on: !paused}); setPaused(j.paused); loadOverview(); } catch (e) { alert(e.message); }
+};
+
+/* ================= 监控总览 ================= */
+let selBot = null;
+const botTitle = b => `${b.exchange === "binance" ? "币安" : String(b.exchange || "").toUpperCase()} · ${b.market === "futures" ? "合约" : "现货"} · ${b.symbol} · ${b.timeframe}`;
+function botCard(b) {
+  const age = (Date.now() - b.updated) / 1000, alive = age < Math.max((b.poll || 20) * 3, 90);
+  const m = MODE[b.mode] || [b.mode, ""];
+  const side = b.side === 1 ? "多头" : b.side === -1 ? "空头" : "空仓";
+  const upnl = b.side ? b.side * (b.price - b.entry) * b.qty : 0;
+  const dist = b.side && b.stop ? Math.abs(b.price - b.stop) / b.price : null;
+  const fl = [];
+  if (!alive) fl.push(`<span class="badge bad">无响应 ${Math.round(age)} 秒</span>`);
+  if (b.halted) fl.push('<span class="badge warn">当日亏损熔断</span>');
+  if (b.paused_file) fl.push('<span class="badge warn">已暂停开新仓</span>');
+  if (b.foreign) fl.push('<span class="badge bad">发现外部仓位</span>');
+  if (b.side && b.program === "binance_bot") fl.push(b.stop_on_exchange ? '<span class="badge ok">交易所止损单 ✓</span>' : '<span class="badge bad">交易所止损单缺失</span>');
+  return `<div class="card botcard${b.id === selBot ? " sel" : ""}" data-id="${esc(b.id)}">
+    <div class="top"><div><div class="ttl">${esc(botTitle(b))}</div><div class="muted" style="font-size:12px">更新于 ${esc(fmtT(b.updated))}</div></div>
+      <div><span class="badge ${m[1]}">${esc(m[0])}</span> <span class="badge ${alive ? "ok" : "bad"}">${alive ? "运行中" : "已停止"}</span></div></div>
+    <div class="kv">
+      <div><span>账户权益</span><b>${nf(b.equity, 2)}</b></div>
+      <div><span>最新价</span><b>${px(b.price)}</b></div>
+      <div><span>当前仓位</span><b>${side}${b.side ? " " + nf(b.qty, 4) : ""}</b></div>
+      <div><span>浮动盈亏</span><b class="${cls(upnl)}">${b.side ? spct(upnl / Math.max(b.equity, 1e-9)) + "（" + nf(upnl, 2) + "）" : "-"}</b></div>
+      <div><span>开仓价</span><b>${b.side ? px(b.entry) : "-"}</b></div>
+      <div><span>止损价</span><b>${b.side ? px(b.stop) + (dist != null ? "（距 " + pct(dist, 1) + "）" : "") : "-"}</b></div>
+    </div>
+    <div class="flags">${fl.join("")}${b.leverage > 1 ? `<span class="badge">杠杆 ${b.leverage}x</span>` : ""}<span class="badge">EMA ${b.fast}/${b.slow} · ATR ${b.atr_mult}x · 风险 ${pct(b.risk, 1)}</span></div></div>`;
+}
+async function loadOverview() {
+  let j;
+  try { j = await api("/api/overview"); } catch (e) { $("#ovErr").textContent = "读取失败：" + e.message; return; }
+  $("#ovErr").textContent = "";
+  setPaused(j.paused);
+  const list = $("#botList");
+  if (!j.bots.length) {
+    selBot = null;
+    list.innerHTML = '<div class="card empty-state" style="grid-column:1/-1"><h3>还没有检测到运行中的自动交易程序</h3><p>在主菜单里启动 <b>2 模拟盘</b>、<b>4 测试网自动交易</b> 或 <b>5 实盘自动交易</b> 后，这里会自动出现：账户权益曲线、当前仓位、止损价和成交记录。</p><p>想先看看图表长什么样？去「回测」页点“开始回测”（默认用示例数据，不联网）。</p></div>';
+    $("#botDetail").innerHTML = "";
+  } else {
+    if (!selBot || !j.bots.some(b => b.id === selBot)) selBot = j.bots[0].id;
+    list.innerHTML = j.bots.map(botCard).join("");
+    $$(".botcard", list).forEach(c => c.onclick = () => { selBot = c.dataset.id; loadOverview(); });
+    await loadBotDetail(j.bots.find(b => b.id === selBot));
+  }
+  const a = j.ashare;
+  $("#ashareMini").innerHTML = a && a.positions != null ? `<div class="card"><h3>A 股账本<small>（手工记录的持仓，详情见「A 股」页）</small></h3><div class="kv" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))"><div><span>可用资金</span><b>${nf(a.cash, 2)}</b></div><div><span>持仓只数</span><b>${a.positions}</b></div><div><span>最新订单清单</span><b>${esc(a.orders_file || "无")}</b></div></div></div>` : "";
+}
+async function loadBotDetail(b) {
+  let j;
+  try { j = await api("/api/series?id=" + encodeURIComponent(b.id)); } catch (e) { $("#botDetail").innerHTML = '<div class="err">' + esc(e.message) + "</div>"; return; }
+  const trades = j.trades.slice().reverse().slice(0, 40);
+  $("#botDetail").innerHTML = `<div class="card"><h3>账户权益曲线<small>${esc(botTitle(b))}（每根 K 线收盘记录一次）</small></h3><div id="eqChart"></div></div>
+    <div class="card"><h3>成交记录<small>最近 ${trades.length} 条${j.trades.some(t => String(t.reason).includes("估算")) ? "；标“估算价”的是交易所止损触发，价格按止损价估算" : ""}</small></h3>
+    <div class="scroll"><table><thead><tr><th>时间</th><th>动作</th><th>方向</th><th>数量</th><th>价格</th><th>盈亏</th><th class="l">原因</th></tr></thead><tbody>${
+      trades.map(t => `<tr><td>${esc(t.time)}</td><td>${t.event === "open" ? "开仓" : "平仓"}</td><td>${Number(t.side) === 1 ? "多" : "空"}</td><td>${nf(+t.qty, 4)}</td><td>${px(+t.price)}</td><td class="${cls(+t.pnl)}">${t.pnl === "" ? "-" : nf(+t.pnl, 2)}</td><td class="l">${esc(t.reason)}</td></tr>`).join("") || '<tr><td colspan="7" class="empty">还没有成交记录</td></tr>'}</tbody></table></div></div>`;
+  drawChart($("#eqChart"), {series: [{name: "账户权益", color: css("--accent"), pts: j.equity.map(r => [r[0], r[1]])}], height: 240, yFmt: v => nf(v, 0), empty: "等第一根 K 线收盘后开始记录权益曲线"});
+}
+
+/* ================= 回测 ================= */
+const BT_DEF = {
+  spot: {fast: 20, slow: 60, atr: 3, risk: 1, cash: 10000}, futures: {fast: 20, slow: 60, atr: 3, risk: 1, cash: 10000},
+  ashare: {fast: 10, slow: 30, atr: 2.5, risk: 1, cash: 100000}
+};
+function btSync(reset) {
+  const mk = $("#bt_market").value, a = mk === "ashare", sample = $("#bt_source").value === "sample";
+  $("#bt_symbol_l").classList.toggle("hidden", a); $("#bt_codes_l").classList.toggle("hidden", !a);
+  $("#bt_tf_l").classList.toggle("hidden", a); $("#bt_days_l").classList.toggle("hidden", a || sample);
+  $("#bt_years_l").classList.toggle("hidden", !a || sample);
+  $("#bt_lev_l").classList.toggle("hidden", mk !== "futures"); $("#bt_maxpos_l").classList.toggle("hidden", !a);
+  $("#bt_tf").disabled = sample; if (sample && !a) $("#bt_tf").value = "1h";
+  if (reset) { const d = BT_DEF[mk]; $("#bt_fast").value = d.fast; $("#bt_slow").value = d.slow; $("#bt_atr").value = d.atr; $("#bt_risk").value = d.risk; $("#bt_cash").value = d.cash; }
+  $("#bt_hint").textContent = sample
+    ? (a ? "示例数据是随机生成的模拟行情，只有 600519 / 000001 / 300750 三只，只用来测试程序，不代表真实走势。" : "示例数据是随机生成的 1 小时模拟行情（BTC 价位），只用来测试程序，不代表真实走势。")
+    : (a ? "联网获取真实日线，需要已安装 akshare（INSTALL.bat 会自动装），取数可能要几十秒。" : "联网从币安获取真实行情，可能需要代理（在 config.txt 里填 PROXY_URL）；天数越多、周期越短越慢。");
+}
+$("#bt_market").onchange = () => btSync(true); $("#bt_source").onchange = () => btSync(false); btSync(true);
+
+$("#bt_run").onclick = async () => {
+  const mk = $("#bt_market").value, a = mk === "ashare", btn = $("#bt_run");
+  const req = {kind: a ? "ashare" : "binance", market: mk, source: $("#bt_source").value, symbol: $("#bt_symbol").value, codes: $("#bt_codes").value,
+    timeframe: $("#bt_tf").value, days: +$("#bt_days").value, years: +$("#bt_years").value, fast: +$("#bt_fast").value, slow: +$("#bt_slow").value,
+    atr_mult: +$("#bt_atr").value, risk: +$("#bt_risk").value, leverage: +$("#bt_lev").value, max_pos: +$("#bt_maxpos").value, cash: +$("#bt_cash").value};
+  btn.disabled = true; $("#bt_msg").innerHTML = '<span class="spin"></span>正在回测……' + (req.source === "online" ? "联网取数可能要几十秒" : "");
+  $("#bt_result").innerHTML = "";
+  try {
+    const j = await api("/api/backtest", req);
+    $("#bt_msg").textContent = "完成，用时 " + j.seconds.toFixed(1) + " 秒";
+    renderBT(j.results, req.source);
+  } catch (e) { $("#bt_msg").innerHTML = ""; $("#bt_result").innerHTML = '<div class="card err">回测失败：' + esc(e.message) + "</div>"; }
+  btn.disabled = false;
+};
+function renderBT(results, source) {
+  const box = $("#bt_result");
+  box.innerHTML = (results.length > 1 ? '<div class="subtabs">' + results.map((r, i) => `<button data-i="${i}" class="${i ? "" : "on"}">${esc(r.label)}</button>`).join("") + "</div>" : "") +
+    `<div class="muted" style="margin:0 0 8px">数据来源：${source === "sample" ? "示例数据（随机生成，不代表真实行情）" : "联网获取的真实行情"}</div><div id="bt_one"></div>`;
+  $$("#bt_result .subtabs button").forEach(b => b.onclick = () => { $$("#bt_result .subtabs button").forEach(x => x.classList.toggle("on", x === b)); showBT(results[+b.dataset.i]); });
+  showBT(results[0]);
+}
+function tradeMarkers(trades) {
+  const m = [];
+  for (const t of trades) {
+    const L = t.side === 1;
+    m.push({t: t.t0, v: t.p0, kind: L ? "buy" : "sell", tip: (L ? "开多" : "开空") + " @ " + px(t.p0)});
+    m.push({t: t.t1, v: t.p1, kind: L ? "sell" : "buy", tip: (L ? "平多" : "平空") + " @ " + px(t.p1) + "  盈亏 " + nf(t.pnl, 2) + "（" + t.reason + "）"});
+  }
+  return m;
+}
+function showBT(r) {
+  const s = r.stats, d = r.daily;
+  const cards = [["总收益", spct(s.total), cls(s.total), "期末 " + nf(s.final, 0)], ["年化收益", spct(s.cagr), cls(s.cagr), ""], ["最大回撤", pct(s.mdd), s.mdd < -0.2 ? "down" : "", ""],
+    ["夏普比率", nf(s.sharpe, 2), "", ""], ["交易次数", String(s.n_trades), "", s.short_n != null ? "多 " + s.long_n + " / 空 " + s.short_n : ""], ["胜率", pct(s.win, 1), "", ""],
+    ["利润因子", s.pf_inf ? "∞" : nf(s.pf, 2), "", "总盈利 / 总亏损"], ["买入持有", spct(s.hold), cls(s.hold), "同期对照"]];
+  $("#bt_one").innerHTML = `<div class="stats">${cards.map(c => `<div class="stat"><div class="k">${c[0]}</div><div class="v ${c[2]}">${c[1]}</div><div class="s">${esc(c[3])}</div></div>`).join("")}</div>
+    <div class="card"><h3>权益曲线 vs 买入持有</h3><div class="legend"><span><i style="background:${css("--accent")}"></i>策略权益</span><span><i style="background:${css("--accent2")}"></i>买入持有</span></div><div id="c_eq"></div></div>
+    <div class="card"><h3>价格与买卖点<small>▲ 买入 / 平空　▼ 卖出 / 开空（鼠标放到三角形上看详情）</small></h3><div id="c_px"></div></div>
+    <div class="card"><h3>回撤</h3><div id="c_dd"></div></div>
+    <div class="card"><h3>交易明细<small>共 ${r.trades.length} 笔</small> <button class="btn ghost small" id="c_csv" style="float:right">下载 CSV</button></h3><div class="scroll"><table><thead><tr><th>开仓时间</th><th>方向</th><th>开仓价</th><th>平仓时间</th><th>平仓价</th><th>数量</th><th>盈亏</th><th class="l">原因</th></tr></thead><tbody>${
+      r.trades.map(t => `<tr><td>${esc(fmtT(t.t0, d))}</td><td>${t.side === 1 ? "多" : "空"}</td><td>${px(t.p0)}</td><td>${esc(fmtT(t.t1, d))}</td><td>${px(t.p1)}</td><td>${nf(t.qty, 4)}</td><td class="${cls(t.pnl)}">${nf(t.pnl, 2)}</td><td class="l">${esc(t.reason)}</td></tr>`).join("") || '<tr><td colspan="8" class="empty">这段时间没有产生交易</td></tr>'}</tbody></table></div></div>`;
+  drawChart($("#c_eq"), {daily: d, height: 270, series: [{name: "策略权益", color: css("--accent"), pts: r.equity, w: 1.8}, {name: "买入持有", color: css("--accent2"), pts: r.bench, dash: true, w: 1.4}], yFmt: v => nf(v, 0)});
+  drawChart($("#c_px"), {daily: d, height: 270, series: [{name: "价格", color: css("--muted"), pts: r.price, w: 1.2, fmt: px}], markers: tradeMarkers(r.trades), yFmt: px});
+  drawChart($("#c_dd"), {daily: d, height: 170, series: [{name: "回撤", color: css("--down"), pts: r.drawdown, area: true, w: 1.2, fmt: v => pct(v, 2)}], zero: 0, padTop: false, yFmt: v => pct(v, 0)});
+  $("#c_csv").onclick = () => {
+    const rows = [["开仓时间", "方向", "开仓价", "平仓时间", "平仓价", "数量", "盈亏", "原因"]].concat(r.trades.map(t => [fmtT(t.t0, d), t.side === 1 ? "多" : "空", t.p0, fmtT(t.t1, d), t.p1, t.qty, t.pnl, t.reason]));
+    const csv = "\ufeff" + rows.map(x => x.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(",")).join("\r\n");
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], {type: "text/csv;charset=utf-8"})); a.download = "回测交易明细.csv"; a.click();
+  };
+}
+
+/* ================= A 股 ================= */
+const ACT = {"买入": "up", "卖出": "down", "持有": "", "跳过": "warn"};
+async function loadAshare() {
+  let j;
+  try { j = await api("/api/ashare"); } catch (e) { $("#as_portfolio").innerHTML = '<div class="err">' + esc(e.message) + "</div>"; return; }
+  const pf = j.portfolio, has = !!pf;
+  $("#as_cash_l").classList.toggle("hidden", has); $("#fl_cash_l").classList.toggle("hidden", has);
+  if (!has) $("#as_portfolio").innerHTML = '<div class="empty">还没有持仓记录。先生成订单清单，或在下面「记录成交」记下你的第一笔买入。</div>';
+  else {
+    const rows = Object.entries(pf.positions || {});
+    $("#as_portfolio").innerHTML = `<div class="kv" style="margin-bottom:10px"><div><span>可用资金（元）</span><b>${nf(pf.cash, 2)}</b></div><div><span>持仓只数</span><b>${rows.length}</b></div><div><span>持仓成本合计</span><b>${nf(rows.reduce((a, [, p]) => a + p.shares * p.entry, 0), 2)}</b></div></div>` +
+      (rows.length ? `<table><thead><tr><th>代码</th><th>股数</th><th>成本价</th><th>止损价</th><th>最近买入日</th></tr></thead><tbody>${rows.map(([c, p]) => `<tr><td>${esc(c)}</td><td>${nf(p.shares, 0)}</td><td>${px(p.entry)}</td><td>${p.stop ? px(p.stop) : "-"}</td><td>${esc(p.entry_date || "-")}</td></tr>`).join("")}</tbody></table>` : '<div class="empty">当前空仓</div>');
+  }
+  $("#as_orders_file").textContent = j.orders_file ? "（" + j.orders_file + "）" : "";
+  $("#as_orders").innerHTML = j.orders.length ? `<table><thead><tr><th>代码</th><th>操作</th><th>股数</th><th>参考价</th><th>止损价</th><th class="l">说明</th></tr></thead><tbody>${j.orders.map(o => `<tr><td>${esc(o.code)}</td><td class="${ACT[o.action] || ""}"><b>${esc(o.action)}</b></td><td>${nf(+o.shares, 0)}</td><td>${px(+o.ref_price)}</td><td>${px(+o.stop)}</td><td class="l" style="white-space:normal">${esc(o.note)}</td></tr>`).join("")}</tbody></table>` : '<div class="empty">还没有订单清单。点上面的「生成清单」（建议收盘后 15:05 以后）。</div>';
+}
+async function ashareCall(btn, msg, url, body) {
+  btn.disabled = true; msg.innerHTML = '<span class="spin"></span>处理中……';
+  try { const j = await api(url, body); msg.textContent = "完成"; return j; }
+  catch (e) { msg.innerHTML = ""; msg.className = "err"; msg.textContent = e.message; setTimeout(() => { msg.className = "muted"; }, 8000); return null; }
+  finally { btn.disabled = false; }
+}
+$("#as_run").onclick = async () => {
+  const j = await ashareCall($("#as_run"), $("#as_msg"), "/api/ashare/signal", {codes: $("#as_codes").value, source: $("#as_source").value, cash: +$("#as_cash").value});
+  if (j) { const o = $("#as_out"); o.textContent = j.output; o.classList.remove("hidden"); loadAshare(); }
+};
+$("#fl_run").onclick = async () => {
+  const j = await ashareCall($("#fl_run"), $("#fl_msg"), "/api/ashare/fill", {code: $("#fl_code").value, side: $("#fl_side").value, shares: +$("#fl_shares").value, price: +$("#fl_price").value, stop: +$("#fl_stop").value || 0, cash: +$("#fl_cash").value});
+  if (j) { $("#fl_msg").textContent = "已记录"; loadAshare(); }
+};
+
+/* ================= 日志 ================= */
+async function loadLogs() {
+  let j;
+  try { j = await api("/api/logs?file=" + encodeURIComponent($("#logFile").value || "") + "&n=400"); } catch (e) { $("#logInfo").textContent = e.message; return; }
+  const sel = $("#logFile");
+  if (sel.options.length !== j.files.length || [...sel.options].some((o, i) => o.value !== j.files[i])) {
+    sel.innerHTML = j.files.map(f => `<option>${esc(f)}</option>`).join("");
+  }
+  if (j.file) sel.value = j.file;
+  const box = $("#logBox"), atBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 40;
+  box.innerHTML = j.lines.length ? j.lines.map(l => `<div class="${/ ERROR /.test(l) ? "ll-err" : / WARNING /.test(l) ? "ll-warn" : ""}">${esc(l)}</div>`).join("") : "这个日志还是空的。";
+  if (atBottom) box.scrollTop = box.scrollHeight;
+  $("#logInfo").textContent = j.files.length ? "显示最后 " + j.lines.length + " 行" : "work 文件夹里还没有日志文件";
+}
+$("#logFile").onchange = loadLogs; $("#logReload").onclick = loadLogs;
+
+/* ================= 启动 ================= */
+setInterval(() => { const t = curTab(); if (document.hidden) return; if (t === "overview") loadOverview(); else if (t === "logs" && $("#logAuto").checked) loadLogs(); }, 5000);
+showTab(["overview", "backtest", "ashare", "logs"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "overview");
+</script>
+</body>
+</html>

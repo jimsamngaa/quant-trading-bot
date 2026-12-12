@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-VERSION = "v1.0"
+VERSION = "v1.1"
 ROOT = Path(__file__).resolve().parent.parent
 APP = ROOT / "app"
 WORK = ROOT / "work"
@@ -256,6 +256,16 @@ def demo():
                                    "--data-dir", SAMPLE / "ashare"])
 
 
+def open_dashboard():
+    cmd = [sys.executable, str(APP / "dashboard.py")]
+    kw = {"cwd": str(ROOT), "env": dict(os.environ, PYTHONUTF8="1")}
+    if hasattr(subprocess, "CREATE_NEW_CONSOLE"):
+        kw["creationflags"] = subprocess.CREATE_NEW_CONSOLE  # 在新的黑色窗口里运行，菜单窗口不被占用
+    subprocess.Popen(cmd, **kw)
+    print("\n已启动可视化面板：浏览器会自动打开（没有的话，请看新弹出的黑色窗口里的地址）。")
+    print("想关闭面板：关掉那个新的黑色窗口就行。")
+
+
 def toggle_stop():
     p = WORK / "STOP"
     if p.exists():
@@ -283,6 +293,8 @@ def check_env():
 
 MENU = """
 ==================== 量化交易工具箱 {ver} ====================
+【可视化】
+  D. 打开可视化面板（浏览器里看图表、监控自动交易、A 股清单）
 【币安 Binance】
   1. 回测（用历史行情测试策略，不需要 API Key）
   2. 模拟盘（实时行情 + 虚拟资金，不需要 API Key）
@@ -307,7 +319,7 @@ def main():
         "1": binance_backtest, "2": binance_paper, "3": binance_check,
         "4": lambda: binance_live(True), "5": lambda: binance_live(False),
         "6": ashare_backtest, "7": ashare_signal, "8": ashare_fill,
-        "9": demo, "G": generic_exchange, "S": toggle_stop,
+        "9": demo, "G": generic_exchange, "S": toggle_stop, "D": open_dashboard,
         "C": lambda: open_path(CONFIG), "F": lambda: open_path(WORK),
     }
     check_env()

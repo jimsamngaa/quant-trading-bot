@@ -1,0 +1,18 @@
+﻿更新记录
+==================================================
+
+v1.1（新增可视化面板）
+  新增
+    · 可视化面板：在浏览器里看回测图表（权益曲线、买卖点、回撤）、监控自动交易
+      （权益曲线、仓位、止损价、成交记录）、A 股持仓和明日订单清单、运行日志
+      打开方式：START.bat 菜单按 D，或双击 DASHBOARD.bat
+  改动
+    · 币安版和通用版自动交易程序运行时，会额外把状态、权益、成交记录写到 work 文件夹，
+      供面板读取；交易逻辑没有改动
+    · START.bat 的菜单新增 D（打开可视化面板）
+  本版新增的文件：DASHBOARD.bat、app\dashboard.html、app\dashboard.py、CHANGELOG.txt
+  本版修改的文件：README.txt、app\binance_bot.py、app\launcher.py、app\quant_bot.py、work\README_work.txt
+
+v1.0
+  首个可双击运行的版本：INSTALL.bat 一键安装、START.bat 中文菜单、
+  币安版 / A 股版 / 通用版三个程序、示例数据、中文说明

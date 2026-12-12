@@ -46,6 +46,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import logging
 import os
@@ -256,6 +257,16 @@ def summarize(eq: pd.Series, trades: list, df: pd.DataFrame, cfg: Config):
 
 
 # ═══════════════════════ 实盘引擎（现货 / 合约）═══════════════════════
+def _append_csv(path, header, row):
+    """给可视化面板用的记录文件：追加一行，文件不存在时先写表头"""
+    new = not Path(path).exists()
+    with open(path, "a", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        if new:
+            w.writerow(header)
+        w.writerow(row)
+
+
 class Bot:
     """以交易所真实状态为准的实盘引擎。只管理自己开的仓位，状态存在 state 文件里。"""
 
@@ -267,6 +278,8 @@ class Bot:
         self.base, self.quote = self.mkt["base"], self.mkt["quote"]
         self.path = Path(cfg.state_file)
         self._last_restop = 0.0
+        self.tag = self.path.stem.replace("state_", "", 1)   # 面板读取的文件名后缀
+        self.poll, self._eq = 20, 0.0
         if self.path.exists():
             self.st = json.loads(self.path.read_text(encoding="utf-8"))
         else:
@@ -409,6 +422,7 @@ class Bot:
                 return
             if ex_side == 0:
                 log.info("交易所已无仓位（止损触发 / 手动平仓 / 强平），重置本地状态")
+                self._record_exchange_exit()
                 self._flat()
                 return
             if ex_side != st["side"]:
@@ -418,6 +432,7 @@ class Bot:
             st["qty"] = ex_amt
         elif st["side"] == 1 and self._stop_status() == "done":
             log.info("止损单已成交，重置本地状态")
+            self._record_exchange_exit()
             self._flat()
             return
         if st["side"] != 0 and not st["foreign"] and self._stop_status() == "gone" \
@@ -449,6 +464,7 @@ class Bot:
             filled = self._amt(min(filled, self._free(self.base)))
         st.update(qty=filled, entry=px, stop=px - side * cfg.atr_mult * atr_val)
         log.info("开仓 %s %.6f %s @ %.4f  止损 %.4f", "做多" if side == 1 else "做空", filled, self.base, px, st["stop"])
+        self._trade("open", side, filled, px, None, "signal")
         self._place_stop(st["stop"])
 
     def close_pos(self, price: float, reason: str):
@@ -474,6 +490,7 @@ class Bot:
         px, filled = self._fill(order, price, amt)
         log.info("平仓[%s] %.6f %s @ %.4f  盈亏(未含手续费) %+.2f",
                  reason, filled, self.base, px, st["side"] * (px - st["entry"]) * filled)
+        self._trade("close", st["side"], filled, px, st["side"] * (px - st["entry"]) * filled, reason)
         self._flat()
 
     def _trail(self, last):
@@ -497,12 +514,49 @@ class Bot:
 
     def _roll_day(self, price: float):
         st, today = self.st, time.strftime("%Y-%m-%d", time.gmtime())
-        eq = self.equity(price)
+        eq = self._eq = self.equity(price)
         if st["day"] != today or st["day_eq0"] <= 0:
             st.update(day=today, day_eq0=eq, halted=False)
         elif not st["halted"] and eq / st["day_eq0"] - 1 <= -self.cfg.max_daily_loss:
             st["halted"] = True
             log.warning("触发当日亏损熔断（%.2f%%），今日不再开新仓", (eq / st["day_eq0"] - 1) * 100)
+
+    # ---------- 给可视化面板用的数据（写文件失败不影响交易）----------
+    def _trade(self, event: str, side: int, qty: float, price: float, pnl, reason: str):
+        try:
+            _append_csv(f"trades_{self.tag}.csv", ["time", "event", "side", "qty", "price", "pnl", "reason"],
+                        [time.strftime("%Y-%m-%d %H:%M:%S"), event, side, round(float(qty), 8),
+                         round(float(price), 8), "" if pnl is None else round(float(pnl), 4), reason])
+        except Exception as e:
+            log.debug("写成交记录失败：%s", e)
+
+    def _record_exchange_exit(self):
+        """交易所端止损 / 强平 / 手动平仓后，按止损价估算一条平仓记录（价格是估算的）"""
+        st = self.st
+        if st["side"] and st["stop"] and st["qty"]:
+            self._trade("close", st["side"], st["qty"], st["stop"],
+                        st["side"] * (st["stop"] - st["entry"]) * st["qty"], "exchange_exit(估算价)")
+
+    def _publish(self, price: float, new_bar: bool, bar_close_ms: int):
+        try:
+            st, c = self.st, self.cfg
+            status = {"id": self.tag, "program": "binance_bot", "exchange": "binance",
+                      "mode": "testnet" if c.testnet else "live", "market": c.market, "symbol": c.sym,
+                      "timeframe": c.timeframe, "updated": int(time.time() * 1000), "poll": self.poll,
+                      "price": price, "equity": self._eq, "side": st["side"], "qty": st["qty"],
+                      "entry": st["entry"], "stop": st["stop"], "stop_on_exchange": bool(st.get("stop_id")),
+                      "halted": st["halted"], "foreign": st.get("foreign", False),
+                      "paused_file": Path("STOP").exists(), "last_bar": st["last_bar"], "fast": c.fast,
+                      "slow": c.slow, "atr_mult": c.atr_mult, "risk": c.risk,
+                      "leverage": c.leverage if c.is_fut else 1}
+            tmp = Path(f"status_{self.tag}.tmp")
+            tmp.write_text(json.dumps(status), encoding="utf-8")
+            tmp.replace(Path(f"status_{self.tag}.json"))
+            if new_bar:
+                _append_csv(f"equity_{self.tag}.csv", ["ts", "equity", "price", "side"],
+                            [bar_close_ms, round(self._eq, 4), price, st["side"]])
+        except Exception as e:
+            log.debug("写面板状态失败：%s", e)
 
     # ---------- 主循环 ----------
     def tick(self):
@@ -527,6 +581,7 @@ class Bot:
                 self.close_pos(price, "local_stop")
 
         ts = int(last["ts"])
+        new_bar = False
         if ts > st["last_bar"]:                                 # 新 K 线收盘 → 评估信号
             up, dn = bool(last["cross_up"]), bool(last["cross_dn"])
             log.info("新K线 %s | 收盘 %.2f | EMA%d %.2f / EMA%d %.2f | ATR %.2f | 持仓 %s %.6f",
@@ -547,11 +602,14 @@ class Bot:
                 else:
                     self.open_pos(want, price, float(last["atr"]))
             st["last_bar"] = ts                                 # 处理成功才推进，出错下一轮会重试
+            new_bar = True
+        self._publish(price, new_bar, ts + step)
         self._save()
 
     def run(self, poll: int = 20):
         c = self.cfg
         log.info("启动 Binance %s %s %s | testnet=%s | 状态文件=%s", c.market, c.sym, c.timeframe, c.testnet, self.path)
+        self.poll = poll
         wait = poll
         while True:
             try:

@@ -35,6 +35,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import logging
 import os
@@ -219,6 +220,16 @@ def summarize(eq: pd.Series, trades: list, df: pd.DataFrame, cfg: Config):
 
 
 # ═══════════════════════ 实时交易（模拟盘 / 实盘）═══════════════════════
+def _append_csv(path, header, row):
+    """给可视化面板用的记录文件：追加一行，文件不存在时先写表头"""
+    new = not Path(path).exists()
+    with open(path, "a", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        if new:
+            w.writerow(header)
+        w.writerow(row)
+
+
 class Trader:
     """实时交易引擎：模拟盘与实盘共用同一套逻辑，区别只在「成交」这一步。
     只管理自己开的仓位（qty 记录在状态文件里），不会动账户里的其他持仓。"""
@@ -229,6 +240,8 @@ class Trader:
         self.ex.load_markets()
         self.base, self.quote = cfg.symbol.split("/")
         self.path = Path(cfg.state_file)
+        self.tag = self.path.stem.replace("state_", "", 1)   # 面板读取的文件名后缀
+        self.poll, self._eq = 20, 0.0
         if self.path.exists():
             self.st = json.loads(self.path.read_text(encoding="utf-8"))
         else:
@@ -268,7 +281,7 @@ class Trader:
 
     def _roll_day(self, price: float):
         st, today = self.st, time.strftime("%Y-%m-%d", time.gmtime())
-        eq = self.equity(price)
+        eq = self._eq = self.equity(price)
         if st["day"] != today or st["day_eq0"] <= 0:
             st.update(day=today, day_eq0=eq, halted=False)
         elif not st["halted"] and eq / st["day_eq0"] - 1 <= -self.cfg.max_daily_loss:
@@ -294,6 +307,7 @@ class Trader:
             px, qty = self._fill(order, price, qty)
         st.update(qty=qty, entry=px, stop=px - cfg.atr_mult * atr_val)
         log.info("开仓 买入 %.6f %s @ %.4f  止损 %.4f", qty, self.base, px, st["stop"])
+        self._trade("open", 1, qty, px, None, "signal")
 
     def sell(self, price: float, reason: str):
         cfg, st = self.cfg, self.st
@@ -311,7 +325,37 @@ class Trader:
             px, qty = self._fill(order, price, amt)
         log.info("平仓[%s] 卖出 %.6f %s @ %.4f  盈亏(未含手续费) %+.2f",
                  reason, qty, self.base, px, (px - st["entry"]) * qty)
+        self._trade("close", 1, qty, px, (px - st["entry"]) * qty, reason)
         st.update(qty=0.0, entry=0.0, stop=0.0)
+
+    # ---------- 给可视化面板用的数据（写文件失败不影响交易）----------
+    def _trade(self, event: str, side: int, qty: float, price: float, pnl, reason: str):
+        try:
+            _append_csv(f"trades_{self.tag}.csv", ["time", "event", "side", "qty", "price", "pnl", "reason"],
+                        [time.strftime("%Y-%m-%d %H:%M:%S"), event, side, round(float(qty), 8),
+                         round(float(price), 8), "" if pnl is None else round(float(pnl), 4), reason])
+        except Exception as e:
+            log.debug("写成交记录失败：%s", e)
+
+    def _publish(self, price: float, new_bar: bool, bar_close_ms: int):
+        try:
+            st, c = self.st, self.cfg
+            status = {"id": self.tag, "program": "quant_bot", "exchange": c.exchange, "mode": self.mode,
+                      "market": "spot", "symbol": c.symbol, "timeframe": c.timeframe,
+                      "updated": int(time.time() * 1000), "poll": self.poll, "price": price,
+                      "equity": self._eq, "side": 1 if st["qty"] > 0 else 0, "qty": st["qty"],
+                      "entry": st["entry"], "stop": st["stop"], "stop_on_exchange": False,
+                      "halted": st["halted"], "foreign": False, "paused_file": Path("STOP").exists(),
+                      "last_bar": st["last_bar"], "fast": c.fast, "slow": c.slow, "atr_mult": c.atr_mult,
+                      "risk": c.risk_per_trade, "leverage": 1}
+            tmp = Path(f"status_{self.tag}.tmp")
+            tmp.write_text(json.dumps(status), encoding="utf-8")
+            tmp.replace(Path(f"status_{self.tag}.json"))
+            if new_bar:
+                _append_csv(f"equity_{self.tag}.csv", ["ts", "equity", "price", "side"],
+                            [bar_close_ms, round(self._eq, 4), price, 1 if st["qty"] > 0 else 0])
+        except Exception as e:
+            log.debug("写面板状态失败：%s", e)
 
     # ---------- 主循环 ----------
     def tick(self):
@@ -331,8 +375,10 @@ class Trader:
         if st["qty"] > 0 and price <= st["stop"]:                  # 盘中止损：每次轮询都检查
             self.sell(price, "stop_loss")
 
+        new_bar = False
         if int(last.ts) > st["last_bar"]:                          # 出现新收盘 K 线 → 评估信号
             st["last_bar"] = int(last.ts)
+            new_bar = True
             log.info("新K线 %s | 收盘 %.2f | EMA%d %.2f / EMA%d %.2f | ATR %.2f | 持仓 %.6f",
                      last.time, last.close, cfg.fast, last.ema_fast, cfg.slow, last.ema_slow,
                      last.atr, st["qty"])
@@ -346,11 +392,13 @@ class Trader:
                     log.info("熔断 / 急停中，忽略开仓信号")
                 else:
                     self.buy(price, float(last.atr))
+        self._publish(price, new_bar, int(last.ts) + step)
         self._save()
 
     def run(self, poll: int = 20):
         log.info("启动 %s %s %s | 模式=%s | 状态文件=%s",
                  self.cfg.exchange, self.cfg.symbol, self.cfg.timeframe, self.mode, self.path)
+        self.poll = poll
         wait = poll
         while True:
             try:
