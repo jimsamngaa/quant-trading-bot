@@ -1,6 +1,17 @@
 ﻿更新记录
 ==================================================
 
+v1.1.1（修复：代理填错时看不懂报错）
+  修复
+    · PROXY_URL 填成 ss:// 、vmess:// 这类节点链接时，程序现在会直接用中文说明怎么改
+      （以前只显示一行看不懂的 ExchangeError）
+    · 联网失败时，把真正的原因翻译成中文：代理不通、地区受限、Key 无效、电脑时间不准等
+    · 主菜单 3「检查 API 连接」改成分步检查：连接服务器 → 读取交易对 → 验证 Key → 合约持仓模式，
+      哪一步出问题一目了然
+    · 支持 socks5:// 代理（新增 PySocks 组件，升级后请重新双击 INSTALL.bat）
+    · 交易逻辑没有改动
+  本版修改的文件：README.txt、app\binance_bot.py、app\dashboard.py、app\launcher.py、app\quant_bot.py、config.txt、requirements.txt、CHANGELOG.txt
+
 v1.1（新增可视化面板）
   新增
     · 可视化面板：在浏览器里看回测图表（权益曲线、买卖点、回撤）、监控自动交易

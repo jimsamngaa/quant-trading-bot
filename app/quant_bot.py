@@ -39,6 +39,7 @@ import csv
 import json
 import logging
 import os
+import re
 import sys
 import time
 from dataclasses import dataclass
@@ -113,6 +114,68 @@ def to_df(rows) -> pd.DataFrame:
     return df
 
 
+def proxy_params(url: str) -> dict:
+    """把 config.txt 里的 PROXY_URL 变成 ccxt 能用的代理设置；格式不对时用中文说明怎么改"""
+    u = (url or "").strip().strip('"').strip("'")
+    if not u:
+        return {}
+    m = re.match(r"^([A-Za-z][A-Za-z0-9+.\-]*)://", u)
+    scheme = m.group(1).lower() if m else "http"
+    if not m:
+        u = "http://" + u                                   # 只写了 127.0.0.1:7890 的话，按 http 代理处理
+    if scheme in ("http", "https"):
+        return {"httpsProxy": u}
+    if scheme in ("socks5", "socks5h", "socks4", "socks4a"):
+        return {"socksProxy": u}
+    raise ValueError(
+        f"PROXY_URL 填的是「{scheme}://」开头的代理节点链接，程序不能直接用。\n"
+        "正确做法：先把节点链接导入 Clash Verge / v2rayN 这类代理软件并启动，\n"
+        "再把软件里显示的「本地代理地址」填到 config.txt 的 PROXY_URL，常见的是：\n"
+        "    PROXY_URL=http://127.0.0.1:7890       （Clash 默认）\n"
+        "    PROXY_URL=http://127.0.0.1:10809      （v2rayN 默认的 HTTP 端口）\n"
+        "    PROXY_URL=socks5://127.0.0.1:10808    （v2rayN 默认的 SOCKS 端口）\n"
+        "具体端口号以你的代理软件里显示的为准。")
+
+
+def explain_error(e: BaseException) -> str:
+    """把 ccxt / requests 的英文报错翻译成人话，并指出最可能的原因"""
+    if isinstance(e, ValueError):                           # 我们自己抛出的，本来就是中文说明
+        return str(e)
+    chain, x = [], e
+    while x is not None and len(chain) < 6:                 # ccxt 会把真正的原因藏在「上一层异常」里，这里一层层翻出来
+        chain.append(f"{type(x).__name__}: {str(x)[:300]}")
+        x = x.__cause__ or x.__context__
+    low = " ".join(chain).lower()
+    rules = [
+        (("unsupported scheme", "not supported proxy scheme", "invalidproxyurl", "missing the host"),
+         "PROXY_URL 的格式程序不认识。请填代理软件（Clash / v2rayN 等）提供的本地地址，例如 http://127.0.0.1:7890；"
+         "不要直接填 ss:// 、vmess:// 这类节点链接。"),
+        (("missing dependencies for socks", "pysocks"),
+         "你填的是 socks5 代理，需要 PySocks 组件：请重新双击 INSTALL.bat 安装，或改用代理软件的 HTTP 端口。"),
+        (("sslerror", "ssl:", "wrong_version_number", "eof occurred in violation", "certificate verify failed"),
+         "加密连接（TLS）失败：多半是代理地址或端口填错了（例如把 SOCKS 端口当成了 HTTP 端口），或者代理软件开了流量拦截。"),
+        (("unable to connect to proxy", "cannot connect to proxy", "proxyerror", "tunnel connection failed"),
+         "连不上代理：请确认代理软件已经启动，并且 PROXY_URL 里的端口号和软件里显示的一致。"),
+        (("restricted location", "eligibility", " 451 "),
+         "币安拒绝了当前网络所在的地区。请把代理节点换成币安支持的地区（如日本、新加坡）再试。"),
+        (("-2015", "-2014", "invalid api-key", "invalid api key", "api-key format", "-1022", "signature for this request"),
+         "API Key 不被接受：检查 Key / Secret 有没有复制完整、有没有多余空格；测试网 Key 只能连测试网、主网 Key 只能连主网；"
+         "现货和合约的测试网 Key 是分开申请的；设置了 IP 白名单的话，要包含你现在的出口 IP。"),
+        (("-1021", "timestamp for this request"),
+         "电脑的时间不准：请在 Windows 设置里打开「自动设置时间」并同步一次。"),
+        (("timed out", "timeout"),
+         "连接超时：网络太慢或不通。需要代理的话，请确认代理软件已启动、节点可用。"),
+        (("getaddrinfo failed", "name or service not known", "nodename nor servname", "temporary failure in name resolution"),
+         "域名解析失败：电脑没联网，或者需要代理但还没填 PROXY_URL。"),
+        (("connection refused", "connection reset", "connection aborted", "remote end closed"),
+         "连接被拒绝或中断：网络不稳，或者需要通过代理访问。"),
+    ]
+    for keys, hint in rules:
+        if any(k in low for k in keys):
+            return f"{hint}\n（技术细节：{chain[-1]}）"
+    return "没能识别的错误，请把下面这段发给我：\n" + "\n".join("  " + c for c in chain)
+
+
 def make_exchange(cfg: Config, authed: bool = False):
     try:
         import ccxt  # 延迟导入：只回测本地 CSV 时不需要 ccxt
@@ -122,8 +185,7 @@ def make_exchange(cfg: Config, authed: bool = False):
     if cfg.exchange not in ccxt.exchanges:
         sys.exit(f"不支持的交易所 id：{cfg.exchange}（可选如 binance / okx / bybit）")
     params = {"enableRateLimit": True}
-    if os.getenv("PROXY_URL"):
-        params["httpsProxy"] = os.environ["PROXY_URL"]
+    params.update(proxy_params(os.getenv("PROXY_URL", "")))
     if authed:
         key, secret = os.getenv("API_KEY"), os.getenv("API_SECRET")
         if not key or not secret:
@@ -404,8 +466,9 @@ class Trader:
             try:
                 self.tick()
                 wait = poll
-            except Exception:
-                log.exception("轮询出错，稍后重试")
+            except Exception as e:
+                log.error("轮询出错，稍后重试：\n%s", explain_error(e))
+                log.debug("详细堆栈", exc_info=True)
                 wait = min(wait * 2, 300)                          # 出错指数退避，最长 5 分钟
             time.sleep(wait)
 
@@ -448,7 +511,10 @@ def main():
                 sys.exit(f"CSV 缺少列：{sorted(missing)}")
             df = to_df(raw)
         else:
-            df = fetch_history(make_exchange(cfg), cfg, a.days)
+            try:
+                df = fetch_history(make_exchange(cfg), cfg, a.days)
+            except Exception as e:
+                sys.exit("取行情失败：\n" + explain_error(e))
         eq, trades, df = backtest(df, cfg)
         summarize(eq, trades, df, cfg)
         pd.DataFrame(trades).to_csv("backtest_trades.csv", index=False)
@@ -461,7 +527,11 @@ def main():
         if input("即将使用真实资金下单，输入 YES 确认：").strip() != "YES":
             sys.exit("已取消")
     try:
-        Trader(cfg, a.mode).run(a.poll)
+        trader = Trader(cfg, a.mode)
+    except Exception as e:
+        sys.exit("启动失败：\n" + explain_error(e))
+    try:
+        trader.run(a.poll)
     except KeyboardInterrupt:
         log.info("已手动停止；持仓状态保存在 %s，下次启动会继续接管", cfg.state_file)
 

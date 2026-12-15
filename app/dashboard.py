@@ -27,7 +27,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-VERSION = "v1.1"
+VERSION = "v1.1.1"
 ROOT = Path(__file__).resolve().parent.parent
 APP = ROOT / "app"
 WORK = ROOT / "work"
@@ -390,7 +390,12 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"error": str(e)}, 400)
         except Exception as e:
             traceback.print_exc()
-            self._json({"error": f"{type(e).__name__}: {e}"}, 500)
+            try:
+                from binance_bot import explain_error      # 把英文报错翻译成人话
+                msg = explain_error(e)
+            except Exception:
+                msg = f"{type(e).__name__}: {e}"
+            self._json({"error": msg}, 500)
 
     def do_GET(self):
         u = urlparse(self.path)

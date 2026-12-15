@@ -2,11 +2,12 @@
 """量化交易工具箱：中文菜单。由 START.bat 启动（使用 .venv 里的 Python）。"""
 import importlib.util
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 
-VERSION = "v1.1"
+VERSION = "v1.1.1"
 ROOT = Path(__file__).resolve().parent.parent
 APP = ROOT / "app"
 WORK = ROOT / "work"
@@ -69,10 +70,32 @@ def load_config():
     return cfg
 
 
+class ConfigError(Exception):
+    pass
+
+
+def check_proxy(url):
+    """检查 config.txt 里的 PROXY_URL：能用就原样（或补上 http://）返回，不能用就用中文说明怎么改"""
+    u = url.strip().strip('"').strip("'")
+    m = re.match(r"^([A-Za-z][A-Za-z0-9+.\-]*)://", u)
+    scheme = m.group(1).lower() if m else "http"
+    if scheme in ("http", "https", "socks5", "socks5h", "socks4", "socks4a"):
+        return u if m else "http://" + u
+    raise ConfigError(
+        f"\nconfig.txt 里的 PROXY_URL 填的是「{scheme}://」开头的代理节点链接，程序不能直接用。\n"
+        "正确做法：\n"
+        "  1. 把节点链接导入 Clash Verge / v2rayN 这类代理软件，并保持它运行；\n"
+        "  2. 把软件里显示的「本地代理地址」填到 PROXY_URL，常见的是：\n"
+        "       PROXY_URL=http://127.0.0.1:7890       （Clash 默认）\n"
+        "       PROXY_URL=http://127.0.0.1:10809      （v2rayN 默认的 HTTP 端口）\n"
+        "       PROXY_URL=socks5://127.0.0.1:10808    （v2rayN 默认的 SOCKS 端口）\n"
+        "  具体端口号以你的代理软件里显示的为准。填好保存后，回主菜单重新选一次。")
+
+
 def crypto_env(testnet=False):
     c, env = load_config(), {}
     if c.get("PROXY_URL"):
-        env["PROXY_URL"] = c["PROXY_URL"]
+        env["PROXY_URL"] = check_proxy(c["PROXY_URL"])
     pre = "BINANCE_TESTNET_" if testnet else "BINANCE_"
     for k in ("API_KEY", "API_SECRET"):
         if c.get(pre + k):
@@ -137,7 +160,7 @@ def binance_backtest():
     if code == 0:
         print("\n逐笔交易明细已保存：work 文件夹里的 backtest_trades.csv（可用 Excel 打开）")
     else:
-        print("\n如果是取数失败：访问币安需要代理的话，请在 config.txt 里填写 PROXY_URL（主菜单按 C）。")
+        print("\n如果是网络问题：访问币安需要代理，请把代理软件的本地地址填到 config.txt 的 PROXY_URL（主菜单按 C）。")
 
 
 def binance_paper():
@@ -335,9 +358,13 @@ def main():
                 print("没有这个选项。")
             continue
         try:
+            if s in ("1", "2", "3", "4", "5", "G"):
+                crypto_env()                      # 先检查代理设置：填错了直接提示，不用白填一堆参数
             fn()
         except KeyboardInterrupt:
             print("\n已取消。")
+        except ConfigError as e:
+            print(e)
         pause()
 
 

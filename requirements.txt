@@ -2,3 +2,4 @@
 ccxt>=4.4
 pandas>=2.0
 numpy>=1.24
+PySocks>=1.7.1   # lets a socks5:// proxy work
